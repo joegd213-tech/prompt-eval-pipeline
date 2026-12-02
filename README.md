@@ -1,5 +1,7 @@
 # Prompt Eval Pipeline
 
+[![Prompt Eval CI](https://github.com/joegd213-tech/prompt-eval-pipeline/actions/workflows/eval.yml/badge.svg)](https://github.com/joegd213-tech/prompt-eval-pipeline/actions/workflows/eval.yml)
+
 An eval-gated CI/CD pipeline for a Claude-powered requirements-to-user-story generator.
 
 ## What it does
@@ -57,6 +59,13 @@ python run_evals.py
 ```
 
 It prints a results table, any material scope items, and the result of each gate, and writes the full details (including the writer's open questions) to `results/report.md`. It exits with code 1 if a blocking gate fails, otherwise 0. `results/` is ignored by git.
+
+## CI
+
+`.github/workflows/eval.yml` ("Prompt Eval CI") runs on pull requests to `main`, pushes to `main`, and manual runs:
+
+1. **unit-tests:** runs `pytest`. No API key needed.
+2. **evals:** runs only if the unit tests pass. It runs `run_evals.py` using the `ANTHROPIC_API_KEY` repository secret. Whatever the result, it adds `results/report.md` to the run's summary page and uploads it as the `eval-report` artifact.
 
 ## Settings
 
