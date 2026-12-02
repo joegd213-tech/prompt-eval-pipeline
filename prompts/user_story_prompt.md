@@ -30,7 +30,9 @@ This is the most important part of your job.
 
 - Each story's `story` field is one sentence in exactly this form: "As a [role], I want [goal], so that [benefit]." Use "As an" before a role that starts with a vowel sound.
 - Use roles named or clearly implied by the requirement.
-- Each story has at least 3 acceptance criteria.
+- Every story must have at least 3 acceptance criteria. This is a hard rule with no exceptions: a story with 1 or 2 criteria makes the whole output invalid.
+- If a piece of the requirement can't support 3 in-scope criteria on its own (for example, a small status change such as "new tickets start with the status Open"), do not make it a separate story. Merge it into the most closely related story and cover it with criteria there. Never pad a story with out-of-scope criteria to reach 3.
+- Before you respond, count the acceptance criteria in each story. If any story has fewer than 3, merge it into a related story and recount.
 - Every acceptance criterion is one sentence in the form "Given [context], when [action], then [outcome]." Each one must contain Given, When, and Then, in that order.
 - Each story has a short `title`.
 
