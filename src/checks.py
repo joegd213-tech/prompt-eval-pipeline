@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import config
 
+TOP_LEVEL_KEYS = {"stories", "open_questions"}  # open_questions is optional
 STORY_KEYS = {"title", "story", "acceptance_criteria"}
 
 # "As a [role], I want [goal], so that [benefit]." ("As an" is also accepted.)
@@ -37,11 +38,19 @@ def parse_output(raw: str):
 
 
 def check_structure(data) -> CheckResult:
-    """The output matches {"stories": [{"title", "story", "acceptance_criteria"}]}."""
+    """The output matches {"stories": [{"title", "story", "acceptance_criteria"}],
+    "open_questions": [...]}, where open_questions is optional."""
     if not isinstance(data, dict):
         return CheckResult(False, "top level is not a JSON object")
-    if set(data.keys()) != {"stories"}:
-        return CheckResult(False, f"top-level keys must be exactly ['stories'], got {sorted(data.keys())}")
+    if "stories" not in data or not set(data.keys()) <= TOP_LEVEL_KEYS:
+        return CheckResult(
+            False,
+            f"top-level keys must be 'stories' and optionally 'open_questions', got {sorted(data.keys())}",
+        )
+    if "open_questions" in data:
+        questions = data["open_questions"]
+        if not isinstance(questions, list) or not all(isinstance(q, str) and q.strip() for q in questions):
+            return CheckResult(False, "'open_questions' must be a list of non-empty strings")
     stories = data["stories"]
     if not isinstance(stories, list) or not stories:
         return CheckResult(False, "'stories' must be a non-empty list")
@@ -80,9 +89,16 @@ def check_min_criteria(stories, minimum: int = config.MIN_ACCEPTANCE_CRITERIA) -
 
 
 def is_given_when_then(criterion: str) -> bool:
-    """The criterion contains Given, When, and Then as whole words, in that order."""
-    g, w, t = GIVEN.search(criterion), WHEN.search(criterion), THEN.search(criterion)
-    return bool(g and w and t and g.start() < w.start() < t.start())
+    """The criterion contains Given, When, and Then as whole words, in that order.
+
+    Each keyword is searched for after the previous one, so an ordinary "then"
+    or "when" earlier in the sentence (e.g. "Given I save it and then reopen it,
+    when ...") doesn't break the order check.
+    """
+    g = GIVEN.search(criterion)
+    w = WHEN.search(criterion, g.end()) if g else None
+    t = THEN.search(criterion, w.end()) if w else None
+    return bool(t)
 
 
 def check_given_when_then(stories) -> CheckResult:

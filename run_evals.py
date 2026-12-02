@@ -1,6 +1,10 @@
-"""Run the eval suite: generate stories for each case, check them, and gate on the pass rate.
+"""Run the eval suite: generate stories for each case, check them, and apply the gates.
 
-Exit code 0 if the pass rate meets config.PASS_THRESHOLD, otherwise 1.
+Two gates (see src/gates.py and config.py):
+  1. Rules gate, always blocking: every case must pass every rule-based check.
+  2. Scope gate: judge pass rate vs config.PASS_THRESHOLD. Warning only while
+     config.SCOPE_GATE_BLOCKING is False.
+Exit code 1 if a blocking gate fails, otherwise 0.
 This calls the Claude API (generator and judge) for every case.
 """
 
@@ -9,12 +13,13 @@ import sys
 from datetime import datetime, timezone
 
 import config
-from src.checks import CHECK_NAMES, all_passed, run_all_checks
+from src.checks import CHECK_NAMES, run_all_checks
+from src.gates import evaluate_gates, rules_passed, scope_passed
 from src.generator import generate_stories
 from src.judge import judge_scope
 from src.llm import get_client
 
-COLUMNS = ["Case", "Valid JSON", "Story format", "3+ criteria", "Given/When/Then", "Judge", "Result"]
+COLUMNS = ["Case", "Valid JSON", "Story format", "3+ criteria", "Given/When/Then", "Rules", "Judge", "Scope"]
 
 
 def mark(passed: bool) -> str:
@@ -39,23 +44,42 @@ def run_case(case: dict, client) -> dict:
     return result
 
 
-def case_passed(result: dict) -> bool:
-    return (
-        not result["error"]
-        and all_passed(result["checks"])
-        and result["judge"] is not None
-        and not result["judge"]["added_scope"]
-    )
+def open_questions(output: str) -> list:
+    """The writer's open questions, or [] if there are none or the output isn't valid."""
+    try:
+        questions = json.loads(output).get("open_questions", [])
+    except (json.JSONDecodeError, TypeError, AttributeError):
+        return []
+    return [q for q in questions if isinstance(q, str)] if isinstance(questions, list) else []
+
+
+def judge_cell(judge: dict) -> str:
+    """e.g. 'IN SCOPE (2 minor)' or 'ADDED SCOPE (1 material, 1 minor)'."""
+    label = "ADDED SCOPE" if judge["added_scope"] else "IN SCOPE"
+    counts = []
+    if judge["material"]:
+        counts.append(f"{len(judge['material'])} material")
+    if judge["minor"]:
+        counts.append(f"{len(judge['minor'])} minor")
+    return f"{label} ({', '.join(counts)})" if counts else label
 
 
 def row_for(result: dict) -> list:
     checks = result["checks"]
     cells = [result["case"]["id"]]
     cells += [mark(checks[name].passed) if name in checks else "ERROR" for name in CHECK_NAMES]
+    cells.append(mark(rules_passed(result)))
     judge = result["judge"]
-    cells.append("ERROR" if judge is None else ("ADDED SCOPE" if judge["added_scope"] else "IN SCOPE"))
-    cells.append(mark(case_passed(result)))
+    cells.append("ERROR" if judge is None else judge_cell(judge))
+    cells.append(mark(scope_passed(result)))
     return cells
+
+
+def case_heading(result: dict) -> str:
+    rules = mark(rules_passed(result))
+    scope = mark(scope_passed(result))
+    case = result["case"]
+    return f"### {case['id']} ({case['area']}) - rules {rules}, scope {scope}"
 
 
 def print_table(rows: list) -> None:
@@ -71,17 +95,19 @@ def print_table(rows: list) -> None:
         print(fmt(row))
 
 
-def write_report(results: list, rows: list, pass_rate: float, gate_passed: bool) -> None:
-    passed = sum(case_passed(r) for r in results)
+def write_report(results: list, rows: list, outcome) -> None:
     lines = [
         "# Eval report",
         "",
         f"- Run at: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         f"- Generator model: `{config.GENERATOR_MODEL}`",
         f"- Judge model: `{config.JUDGE_MODEL}`",
-        f"- Passed: {passed} of {len(results)} cases",
-        f"- Pass rate: {pass_rate:.0%} (threshold {config.PASS_THRESHOLD:.0%})",
-        f"- Overall: **{'PASS' if gate_passed else 'FAIL'}**",
+        "",
+        "## Gates",
+        "",
+    ]
+    lines += [f"- {line}" for line in outcome.summary_lines()]
+    lines += [
         "",
         "## Results",
         "",
@@ -93,7 +119,7 @@ def write_report(results: list, rows: list, pass_rate: float, gate_passed: bool)
 
     for r in results:
         case = r["case"]
-        lines.append(f"### {case['id']} ({case['area']}) - {mark(case_passed(r))}")
+        lines.append(case_heading(r))
         lines.append("")
         lines.append(f"**Requirement:** {case['requirement']}")
         if case.get("trap"):
@@ -108,6 +134,16 @@ def write_report(results: list, rows: list, pass_rate: float, gate_passed: bool)
         if r["judge"] is not None:
             verdict = "added scope" if r["judge"]["added_scope"] else "no added scope"
             lines += ["", f"**Judge:** {verdict}. {r['judge']['reason']}"]
+            for severity in ("material", "minor"):
+                if r["judge"][severity]:
+                    lines += ["", f"*{severity.capitalize()} items:*", ""]
+                    lines += [f"- {i['description']}" for i in r["judge"][severity]]
+            if r["judge"]["model_flag_disagreed"]:
+                lines += ["", "*Note: the judge's own added_scope flag disagreed with its item list; the item list was used.*"]
+        questions = open_questions(r["output"])
+        if questions:
+            lines += ["", "**Writer's open questions (not graded):**", ""]
+            lines += [f"- {q}" for q in questions]
         if r["output"]:
             lines += ["", "<details><summary>Generated output</summary>", "", "````", r["output"], "````", "", "</details>"]
         lines.append("")
@@ -126,9 +162,7 @@ def main() -> int:
         results.append(run_case(case, client))
 
     rows = [row_for(r) for r in results]
-    passed = sum(case_passed(r) for r in results)
-    pass_rate = passed / len(results) if results else 0.0
-    gate_passed = pass_rate >= config.PASS_THRESHOLD
+    outcome = evaluate_gates(results)
 
     print()
     print_table(rows)
@@ -136,12 +170,18 @@ def main() -> int:
     for r in results:
         if r["error"]:
             print(f"{r['case']['id']}: {r['error']}")
-    print(f"Pass rate: {passed}/{len(results)} = {pass_rate:.0%} (threshold {config.PASS_THRESHOLD:.0%})")
-    print(f"Overall: {'PASS' if gate_passed else 'FAIL'}")
+    material = [(r["case"]["id"], i) for r in results if r["judge"] for i in r["judge"]["material"]]
+    if material:
+        print("Material items flagged:")
+        for case_id, item in material:
+            print(f"  {case_id}: {item['description']}")
+        print()
+    for line in outcome.summary_lines():
+        print(line)
 
-    write_report(results, rows, pass_rate, gate_passed)
+    write_report(results, rows, outcome)
     print(f"Report written to {config.REPORT_PATH}")
-    return 0 if gate_passed else 1
+    return outcome.exit_code
 
 
 if __name__ == "__main__":

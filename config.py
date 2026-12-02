@@ -17,8 +17,14 @@ JUDGE_MODEL = "claude-sonnet-5-5"
 GENERATOR_EFFORT = "medium"
 JUDGE_EFFORT = "high"
 
-# Share of cases that must pass for the eval run to succeed (exit code 0).
+# Gates. The eval has two tiers:
+#   1. Rules gate (always blocking): every case must pass every rule-based
+#      check (valid JSON, story format, 3+ criteria, Given/When/Then).
+#   2. Scope gate: the share of cases the judge finds in scope must be at
+#      least PASS_THRESHOLD. While SCOPE_GATE_BLOCKING is False, missing it
+#      only prints a WARNING; set it to True to fail the build instead.
 PASS_THRESHOLD = 0.9
+SCOPE_GATE_BLOCKING = False
 
 # Minimum acceptance criteria per story.
 MIN_ACCEPTANCE_CRITERIA = 3

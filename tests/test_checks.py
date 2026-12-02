@@ -121,6 +121,49 @@ def test_criteria_with_non_string_fails():
     assert not check_structure(modified(acceptance_criteria=criteria)).passed
 
 
+# --- open_questions (optional) ---------------------------------------------------
+
+@pytest.mark.parametrize(
+    "questions",
+    [
+        ["Should a quantity of zero be accepted?", "Who can edit a submitted requisition?"],
+        [],
+    ],
+    ids=["with-questions", "empty-list"],
+)
+def test_open_questions_list_is_allowed(questions):
+    data = {**copy.deepcopy(GOOD), "open_questions": questions}
+    results = run_all_checks(raw(data))
+    assert all_passed(results), {k: v.detail for k, v in results.items()}
+
+
+def test_open_questions_can_be_left_out():
+    assert "open_questions" not in GOOD
+    assert check_structure(GOOD).passed
+
+
+@pytest.mark.parametrize(
+    "questions",
+    [
+        "Should zero be accepted?",
+        ["Should zero be accepted?", 42],
+        ["Should zero be accepted?", "  "],
+        {"q1": "Should zero be accepted?"},
+        None,
+    ],
+    ids=["string-not-list", "non-string-item", "blank-item", "object", "null"],
+)
+def test_bad_open_questions_fail(questions):
+    data = {**copy.deepcopy(GOOD), "open_questions": questions}
+    result = check_structure(data)
+    assert not result.passed
+    assert "open_questions" in result.detail
+
+
+def test_open_questions_without_stories_fails():
+    assert not check_structure({"open_questions": ["Should zero be accepted?"]}).passed
+
+
 # --- Story format ----------------------------------------------------------------
 
 @pytest.mark.parametrize(
@@ -179,8 +222,12 @@ def test_more_than_three_criteria_passes():
         "Given a draft exists, when I open it, then I can edit it.",
         "GIVEN a draft exists WHEN I open it THEN I can edit it",
         "given a draft exists, when I open it, then I can edit it.",
+        # Real output from an eval run that the first version of the check wrongly failed:
+        "Given I have submitted one support ticket and then submit another, when both are saved, "
+        "then each ticket has a different reference number.",
+        "Given a draft I saved when I was offline, when I open it, then I can edit it.",
     ],
-    ids=["normal", "upper-case", "lower-case"],
+    ids=["normal", "upper-case", "lower-case", "extra-then-in-given", "extra-when-in-given"],
 )
 def test_given_when_then_accepted(criterion):
     assert is_given_when_then(criterion)
