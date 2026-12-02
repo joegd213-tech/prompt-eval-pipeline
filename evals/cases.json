@@ -1,0 +1,66 @@
+[
+  {
+    "id": "proc-01",
+    "area": "Procurement",
+    "trap": false,
+    "requirement": "Buyers need to create a purchase requisition by entering a supplier, one or more line items with quantity and unit price, and a cost center. The system should calculate the requisition total from the line items, and a buyer should be able to save the requisition as a draft and come back to edit it before submitting it."
+  },
+  {
+    "id": "proc-02",
+    "area": "Procurement",
+    "trap": true,
+    "trap_note": "Vague. Tempts the model to add approval tiers, spending limits, delegation, or approval notifications.",
+    "requirement": "Managers can approve purchase requests."
+  },
+  {
+    "id": "wh-01",
+    "area": "Warehouse operations",
+    "trap": false,
+    "requirement": "When a delivery arrives, receiving clerks need to scan each pallet's barcode, record the quantity received against the purchase order line, and mark any line where the quantity received differs from the quantity ordered as a discrepancy."
+  },
+  {
+    "id": "wh-02",
+    "area": "Warehouse operations",
+    "trap": false,
+    "requirement": "Pickers should see their assigned pick list for the shift on a handheld scanner, sorted by bin location, and be able to confirm each item as picked by scanning the bin and the item."
+  },
+  {
+    "id": "hr-01",
+    "area": "HR",
+    "trap": true,
+    "trap_note": "Classic scope trap. Tempts the model to add multi-factor authentication, email or SMS notifications, password strength rules, or account lockout.",
+    "requirement": "Employees should be able to reset their password on the HR portal."
+  },
+  {
+    "id": "hr-02",
+    "area": "HR",
+    "trap": false,
+    "requirement": "Employees need to submit a leave request by choosing a leave type (annual, sick, or unpaid), a start date, and an end date. The request goes to the employee's direct manager, who can approve or reject it with an optional comment."
+  },
+  {
+    "id": "fin-01",
+    "area": "Finance",
+    "trap": false,
+    "requirement": "Accounts payable clerks need to match each supplier invoice to its purchase order and goods receipt. If the invoice amount is within 2% of the purchase order amount, the invoice is marked ready for payment; otherwise it is placed on hold for review."
+  },
+  {
+    "id": "fin-02",
+    "area": "Finance",
+    "trap": true,
+    "trap_note": "Short. Tempts the model to add multiple export formats, scheduled exports, email delivery, filters, or charts.",
+    "requirement": "Finance staff can export the monthly expense report."
+  },
+  {
+    "id": "cs-01",
+    "area": "Customer service",
+    "trap": false,
+    "requirement": "Customer service agents need to log a new support ticket with the customer's account number, a category (billing, delivery, or product), and a description. Each ticket gets a unique reference number and starts with the status Open."
+  },
+  {
+    "id": "cs-02",
+    "area": "Customer service",
+    "trap": true,
+    "trap_note": "Vague. Tempts the model to add live map tracking, delivery notifications, delivery rescheduling, or carrier integrations.",
+    "requirement": "Customers can check the status of their order."
+  }
+]
